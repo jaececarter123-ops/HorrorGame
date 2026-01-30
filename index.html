@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Hide Under the Bed Horror - Mobile</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: black;
+    color: white;
+    font-family: monospace;
+    touch-action: none;
+  }
+  #gameCanvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  #message {
+    position: absolute;
+    top: 20px;
+    width: 100%;
+    text-align: center;
+    font-size: 24px;
+    pointer-events: none;
+  }
+  .btn {
+    position: absolute;
+    width: 60px;
+    height: 60px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 50%;
+    text-align: center;
+    line-height: 60px;
+    font-size: 24px;
+    user-select: none;
+  }
+  #up { left: 50px; bottom: 140px; }
+  #down { left: 50px; bottom: 20px; }
+  #left { left: 0; bottom: 80px; }
+  #right { left: 100px; bottom: 80px; }
+  #hide { right: 50px; bottom: 50px; width: 80px; height: 80px; line-height: 80px; font-size: 18px;}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="message"></div>
+
+<!-- On-screen controls -->
+<div class="btn" id="up">↑</div>
+<div class="btn" id="down">↓</div>
+<div class="btn" id="left">←</div>
+<div class="btn" id="right">→</div>
+<div class="btn" id="hide">Hide</div>
+
+<script>
+// --- Canvas setup ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// --- Game objects ---
+let player = { x: canvas.width/2, y: canvas.height/2, width: 50, height: 50, hiding: false, dx:0, dy:0 };
+let bed = { x: canvas.width/2 - 80, y: canvas.height/2 + 100, width: 160, height: 40 };
+let monster = { x: 100, y: 100, width: 60, height: 60, speed: 1.2, direction: 1, pauseTimer:0 };
+let gameOver = false;
+let surviveTime = 30;
+let timer = surviveTime;
+let lastTime = Date.now();
+
+// --- Mobile controls ---
+let controls = { up:false, down:false, left:false, right:false, hide:false };
+function touchStart(id){ controls[id] = true; }
+function touchEnd(id){ controls[id] = false; }
+
+['up','down','left','right'].forEach(id=>{
+  document.getElementById(id).addEventListener('touchstart', ()=>touchStart(id));
+  document.getElementById(id).addEventListener('touchend', ()=>touchEnd(id));
+});
+
+document.getElementById('hide').addEventListener('touchstart', ()=>{
+  if(player.x + player.width > bed.x && player.x < bed.x + bed.width &&
+     player.y + player.height > bed.y && player.y < bed.y + bed.height){
+       player.hiding = !player.hiding;
+  }
+});
+
+// --- Audio (replace src with actual sounds) ---
+const footsteps = new Audio(); footsteps.src = ""; 
+const monsterSound = new Audio(); monsterSound.src = "";
+const breathing = new Audio(); breathing.src = "";
+
+// --- Flicker effect ---
+let flickerTimer = 0;
+
+// --- Game loop ---
+function update(){
+    if(gameOver) return;
+    const now = Date.now();
+    const delta = (now - lastTime)/1000;
+    lastTime = now;
+
+    // Player movement
+    let speed = player.hiding ? 1.5 : 4;
+    player.dx = 0; player.dy = 0;
+    if(controls.up) player.dy = -speed;
+    if(controls.down) player.dy = speed;
+    if(controls.left) player.dx = -speed;
+    if(controls.right) player.dx = speed;
+    player.x += player.dx;
+    player.y += player.dy;
+
+    // Monster patrol with occasional pause
+    monster.x += monster.speed * monster.direction;
+    if(monster.x < 0 || monster.x + monster.width > canvas.width) monster.direction *= -1;
+    if(Math.random() < 0.002 && monster.pauseTimer <=0) monster.pauseTimer = Math.random()*2; // pause for 0-2s
+    if(monster.pauseTimer >0) monster.pauseTimer -= delta;
+
+    // Monster detection
+    let caught = false;
+    if(!player.hiding){
+        let dx = player.x - monster.x;
+        let dy = player.y - monster.y;
+        let dist = Math.sqrt(dx*dx + dy*dy);
+        if(dist < 60) caught = true;
+    } else {
+        if(Math.random() < 0.008){
+            if(Math.random() < 0.5) caught = true;
+        }
+    }
+
+    if(caught){
+        gameOver = true;
+        document.getElementById('message').innerText = 'You were caught! Game Over';
+    }
+
+    // Timer
+    timer -= delta;
+    if(timer <=0){
+        gameOver = true;
+        document.getElementById('message').innerText = 'You survived! You Win!';
+    }
+
+    // Flicker timer
+    flickerTimer += delta;
+
+    draw();
+    requestAnimationFrame(update);
+}
+
+// --- Draw ---
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Flickering light effect
+    let flicker = Math.sin(flickerTimer*10)*20; // subtle flicker
+    let dim = player.hiding ? 0.85 : 0.2 + flicker/100;
+    ctx.fillStyle = `rgba(0,0,0,${dim})`;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Bed
+    ctx.fillStyle = 'brown';
+    ctx.fillRect(bed.x, bed.y, bed.width, bed.height);
+
+    // Player
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+
+    // Monster
+    ctx.fillStyle = 'red';
+    ctx.fillRect(monster.x, monster.y, monster.width, monster.height);
+
+    // Timer
+    ctx.fillStyle = 'white';
+    ctx.font = '24px monospace';
+    ctx.fillText(`Time Left: ${Math.ceil(timer)}s`, 20, 30);
+}
+
+// --- Start ---
+update();
+</script>
+</body>
+</html>
